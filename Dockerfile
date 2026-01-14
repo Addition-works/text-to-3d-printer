@@ -142,6 +142,16 @@ RUN pip install pymeshlab
 # (PyMeshLab doesn't support 3MF vertex colors, lib3mf is the official 3MF library)
 RUN pip install lib3mf
 
+# ---------------------------------------------------------------------------
+# API dependencies (FastAPI backend)
+# ---------------------------------------------------------------------------
+RUN pip install \
+    fastapi \
+    "uvicorn[standard]" \
+    google-cloud-storage \
+    sendgrid \
+    pydantic[email]
+
 # Create pt and np aliases for utils3d compatibility (if needed)
 RUN python -c "import utils3d, os; d=os.path.dirname(utils3d.__file__); \
 from pathlib import Path; \
@@ -178,7 +188,11 @@ RUN rm /tmp/.env
 # Copy application code
 # ---------------------------------------------------------------------------
 
+# Copy the legacy Gradio app (still works)
 COPY app.py .
+
+# Copy the new FastAPI backend
+COPY backend/ ./backend/
 
 # Environment for runtime
 ENV TRELLIS_MODEL_PATH=/app/models/TRELLIS.2-4B
@@ -192,4 +206,5 @@ ENV ATTN_BACKEND=flash-attn
 EXPOSE 8080
 
 # Run with conda environment
-CMD ["conda", "run", "--no-capture-output", "-n", "trellis2", "python", "app.py"]
+# Use FastAPI backend by default (set RUN_LEGACY=1 to use Gradio app)
+CMD ["conda", "run", "--no-capture-output", "-n", "trellis2", "uvicorn", "backend.app.main:app", "--host", "0.0.0.0", "--port", "8080"]

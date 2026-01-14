@@ -12,7 +12,17 @@
       "Bash(python3:*)",
       "Bash(pip show:*)",
       "Bash(grep:*)",
-      "Bash(cat:*)"
+      "Bash(cat:*)",
+      "Bash(python -c:*)",
+      "Bash(timeout:*)",
+      "Bash(docker build:*)",
+      "Bash(docker run:*)",
+      "Bash(curl:*)",
+      "Bash(docker logs:*)",
+      "Bash(docker stop:*)",
+      "Bash(docker rm:*)",
+      "Bash(npm install)",
+      "Bash(xargs:*)"
     ]
   }
 }
