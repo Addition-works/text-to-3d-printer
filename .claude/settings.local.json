@@ -11,7 +11,8 @@
       "Bash(python -m py_compile:*)",
       "Bash(python3:*)",
       "Bash(pip show:*)",
-      "Bash(grep:*)"
+      "Bash(grep:*)",
+      "Bash(cat:*)"
     ]
   }
 }
