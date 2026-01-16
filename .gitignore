@@ -211,3 +211,15 @@ sam-3d-objects/
 
 # ignore the checkpoints folder
 checkpoints/
+
+# old/unused files
+old/
+
+# service account key (sensitive)
+service-account.json
+
+# temp claude files
+tmpclaude-*
+
+# claude local settings (may contain secrets from command history)
+.claude/settings.local.json

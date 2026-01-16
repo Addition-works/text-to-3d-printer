@@ -3,9 +3,12 @@ Configuration settings for the Text-to-3D API.
 """
 
 import os
+from pathlib import Path
 from dotenv import load_dotenv
 
-load_dotenv()
+# Load .env from project root (2 levels up from this file)
+env_path = Path(__file__).resolve().parent.parent.parent / ".env"
+load_dotenv(env_path)
 
 # Replicate / Image Generation
 REPLICATE_MODEL = "google/nano-banana"
@@ -19,9 +22,6 @@ DEFAULT_SYSTEM_PROMPT = (
     "No thin surfaces. Simple colors and textures (i.e. no color gradients or complex geometry/topology). "
     "Very 3d-printer friendly."
 )
-
-# Trellis 2 model path (set via environment variable in Docker)
-TRELLIS_MODEL_PATH = os.environ.get("TRELLIS_MODEL_PATH", "/app/models/TRELLIS.2-4B")
 
 # Google Cloud Storage
 GCS_BUCKET = os.environ.get("GCS_BUCKET", "text-to-3d-artifacts")
@@ -39,7 +39,8 @@ CORS_ORIGINS = [
     "http://localhost:3001",
     "http://localhost:3002",
     "http://localhost:3003",
-    os.environ.get("FRONTEND_URL", ""),
 ]
-# Filter out empty strings
-CORS_ORIGINS = [origin for origin in CORS_ORIGINS if origin]
+# Add frontend URL from env if set
+_frontend_url = os.environ.get("FRONTEND_URL", "")
+if _frontend_url and _frontend_url not in CORS_ORIGINS:
+    CORS_ORIGINS.append(_frontend_url)

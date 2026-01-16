@@ -3,10 +3,11 @@ Pipeline orchestration service.
 
 Coordinates the full generation pipeline:
 1. Image generation (Replicate/Nano Banana)
-2. 3D reconstruction (Trellis 2)
-3. Mesh conversion (3MF)
-4. Upload to GCS
-5. Send email notification
+2. 3D reconstruction (Replicate/Trellis 2)
+3. Upload to GCS
+4. Send email notification
+
+All heavy compute runs on Replicate - no local GPU needed.
 """
 
 import os
@@ -17,27 +18,28 @@ from typing import Optional
 from backend.app.config import DEFAULT_SYSTEM_PROMPT
 from backend.app.db import memory_store
 from backend.app.models import JobStatus, JobStage
-# Note: reconstruction is imported lazily inside process_job() to defer Trellis loading
-from backend.app.services import image_generation, mesh_conversion, storage, email
+from backend.app.services import image_generation, storage, email, reconstruction
 
 
 def process_job(
     job_id: str,
     prompt: str,
     email_address: str,
-    system_prompt: Optional[str] = None
+    system_prompt: Optional[str] = None,
+    reference_image: Optional[str] = None
 ):
     """
     Process a complete text-to-3D generation job.
 
     This function is designed to run as a background task.
-    It updates job status in Redis at each stage.
+    It updates job status at each stage.
 
     Args:
         job_id: Unique job identifier
         prompt: User's text prompt
         email_address: Email for notification
         system_prompt: Optional custom style prompt
+        reference_image: Optional base64-encoded reference image for style context
     """
     effective_system_prompt = system_prompt or DEFAULT_SYSTEM_PROMPT
 
@@ -45,7 +47,7 @@ def process_job(
     work_dir = tempfile.mkdtemp(prefix=f"job_{job_id}_")
 
     try:
-        # Stage 1: Image Generation (0-20%)
+        # Stage 1: Image Generation (0-30%)
         memory_store.update_job_status(
             job_id,
             JobStatus.PROCESSING,
@@ -55,36 +57,42 @@ def process_job(
         )
 
         print(f"[{job_id}] Stage 1: Generating image...")
-        image = image_generation.generate_single_image(
+        image, image_url = image_generation.generate_single_image(
             prompt=prompt,
-            system_prompt=effective_system_prompt
+            system_prompt=effective_system_prompt,
+            reference_image_base64=reference_image
         )
+
+        # If we don't have a URL (rare case), upload to GCS first
+        if not image_url:
+            print(f"[{job_id}] No image URL from Replicate, uploading to GCS...")
+            image_path = os.path.join(work_dir, "input_image.png")
+            image.save(image_path)
+            gcs = storage.get_storage()
+            image_url = gcs.upload_file(image_path, f"jobs/{job_id}/input_image.png")
 
         memory_store.update_job_status(
             job_id,
             JobStatus.PROCESSING,
             stage=JobStage.IMAGE_GENERATION,
-            percent=20,
+            percent=30,
             message="Image generated successfully"
         )
 
-        # Stage 2: 3D Reconstruction (20-70%)
+        # Stage 2: 3D Reconstruction via Replicate (30-80%)
         memory_store.update_job_status(
             job_id,
             JobStatus.PROCESSING,
             stage=JobStage.RECONSTRUCTION,
-            percent=20,
-            message="Starting 3D reconstruction..."
+            percent=30,
+            message="Starting 3D reconstruction with Trellis 2..."
         )
 
-        print(f"[{job_id}] Stage 2: 3D reconstruction...")
-
-        # Import reconstruction lazily to defer Trellis loading until needed
-        from backend.app.services import reconstruction
+        print(f"[{job_id}] Stage 2: 3D reconstruction via Replicate...")
 
         def on_reconstruction_progress(percent: int, message: str):
-            # Map reconstruction progress (0-100) to job progress (20-70)
-            mapped_percent = 20 + int(percent * 0.5)
+            # Map reconstruction progress (0-100) to job progress (30-80)
+            mapped_percent = 30 + int(percent * 0.5)
             memory_store.update_job_status(
                 job_id,
                 JobStatus.PROCESSING,
@@ -94,7 +102,7 @@ def process_job(
             )
 
         output_paths = reconstruction.reconstruct_3d(
-            image=image,
+            image_url=image_url,
             output_dir=work_dir,
             on_progress=on_reconstruction_progress
         )
@@ -105,49 +113,16 @@ def process_job(
         if not glb_path:
             raise RuntimeError("3D reconstruction did not produce GLB output")
 
-        # Stage 3: Mesh Conversion (70-85%)
-        memory_store.update_job_status(
-            job_id,
-            JobStatus.PROCESSING,
-            stage=JobStage.CONVERSION,
-            percent=70,
-            message="Converting to 3MF format..."
-        )
-
-        print(f"[{job_id}] Stage 3: Converting to 3MF...")
-
-        # Convert to standard 3MF
-        threemf_path = mesh_conversion.convert_to_3mf(glb_path)
-
-        memory_store.update_job_status(
-            job_id,
-            JobStatus.PROCESSING,
-            stage=JobStage.CONVERSION,
-            percent=78,
-            message="Creating print-ready 3MF..."
-        )
-
-        # Convert to print-ready 3MF with repairs
-        threemf_printable_path = mesh_conversion.convert_to_3mf_printable(glb_path)
-
-        memory_store.update_job_status(
-            job_id,
-            JobStatus.PROCESSING,
-            stage=JobStage.CONVERSION,
-            percent=85,
-            message="Mesh conversion complete"
-        )
-
-        # Stage 4: Upload to GCS (85-95%)
+        # Stage 3: Upload to GCS (80-95%)
         memory_store.update_job_status(
             job_id,
             JobStatus.PROCESSING,
             stage=JobStage.UPLOADING,
-            percent=85,
+            percent=80,
             message="Uploading files to cloud storage..."
         )
 
-        print(f"[{job_id}] Stage 4: Uploading to GCS...")
+        print(f"[{job_id}] Stage 3: Uploading to GCS...")
 
         gcs = storage.get_storage()
         files = {}
@@ -156,18 +131,6 @@ def process_job(
         files["glb"] = gcs.upload_file(
             glb_path,
             f"jobs/{job_id}/model.glb"
-        )
-
-        # Upload 3MF
-        files["threemf"] = gcs.upload_file(
-            threemf_path,
-            f"jobs/{job_id}/model.3mf"
-        )
-
-        # Upload print-ready 3MF
-        files["threemf_printable"] = gcs.upload_file(
-            threemf_printable_path,
-            f"jobs/{job_id}/model_printable.3mf"
         )
 
         # Upload thumbnail
@@ -185,7 +148,7 @@ def process_job(
             message="Files uploaded successfully"
         )
 
-        # Stage 5: Send Email (95-100%)
+        # Stage 4: Send Email (95-100%)
         memory_store.update_job_status(
             job_id,
             JobStatus.PROCESSING,
@@ -194,7 +157,7 @@ def process_job(
             message="Sending notification email..."
         )
 
-        print(f"[{job_id}] Stage 5: Sending email to {email_address}...")
+        print(f"[{job_id}] Stage 4: Sending email to {email_address}...")
 
         email.send_completion_email(
             to_email=email_address,

@@ -60,9 +60,18 @@ def send_completion_email(
         sg = SendGridAPIClient(SENDGRID_API_KEY)
         response = sg.send(message)
         print(f"Email sent to {to_email}: status {response.status_code}")
+        print(f"  Response body: {response.body}")
+        print(f"  Response headers: {response.headers}")
         return response.status_code in (200, 201, 202)
     except Exception as e:
         print(f"Failed to send email to {to_email}: {e}")
+        # Print more details if available
+        if hasattr(e, 'body'):
+            print(f"  Error body: {e.body}")
+        if hasattr(e, 'status_code'):
+            print(f"  Error status: {e.status_code}")
+        import traceback
+        traceback.print_exc()
         return False
 
 
@@ -116,9 +125,18 @@ def send_failure_email(
         sg = SendGridAPIClient(SENDGRID_API_KEY)
         response = sg.send(message)
         print(f"Failure email sent to {to_email}: status {response.status_code}")
+        print(f"  Response body: {response.body}")
+        print(f"  Response headers: {response.headers}")
         return response.status_code in (200, 201, 202)
     except Exception as e:
         print(f"Failed to send failure email to {to_email}: {e}")
+        # Print more details if available
+        if hasattr(e, 'body'):
+            print(f"  Error body: {e.body}")
+        if hasattr(e, 'status_code'):
+            print(f"  Error status: {e.status_code}")
+        import traceback
+        traceback.print_exc()
         return False
 
 

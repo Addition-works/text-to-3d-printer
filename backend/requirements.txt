@@ -1,25 +1,23 @@
 # Text-to-3D API Backend Dependencies
-# Note: Most dependencies are installed in the Dockerfile
-# This file is for reference/local development
+# Lightweight - all heavy compute runs on Replicate
 
 # FastAPI
 fastapi
 uvicorn[standard]
 pydantic[email]
 
-# Job queue and storage
-redis
+# Storage
 google-cloud-storage
 
 # Email
 sendgrid
 
-# Core dependencies (already in Dockerfile)
+# API clients
 replicate
-Pillow
-trimesh[easy]
 requests
+
+# Image handling
+Pillow
+
+# Environment
 python-dotenv
-huggingface_hub
-pymeshlab
-lib3mf

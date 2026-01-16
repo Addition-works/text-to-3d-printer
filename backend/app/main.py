@@ -27,41 +27,23 @@ async def lifespan(app: FastAPI):
     print("\n" + "=" * 60)
     print("Text-to-3D API Starting...")
     print("=" * 60)
-
-    # Check GPU availability
-    try:
-        import torch
-        if torch.cuda.is_available():
-            print(f"GPU available: {torch.cuda.get_device_name(0)}")
-            print(f"  CUDA version: {torch.version.cuda}")
-            print(f"  GPU memory: {torch.cuda.get_device_properties(0).total_memory / 1024**3:.1f} GB")
-        else:
-            print("WARNING: No GPU detected by PyTorch")
-    except ImportError:
-        print("WARNING: PyTorch not available")
-
-    # Check Trellis 2 availability
-    try:
-        from backend.app.services.reconstruction import TRELLIS_AVAILABLE
-        print(f"Trellis 2: {'Available' if TRELLIS_AVAILABLE else 'Not available'}")
-    except ImportError as e:
-        print(f"Trellis 2: Not available ({e})")
-
-    # Check Redis connectivity
-    try:
-        from backend.app.db.redis_store import is_redis_connected
-        redis_status = "Connected" if is_redis_connected() else "Not connected"
-        print(f"Redis: {redis_status}")
-    except Exception as e:
-        print(f"Redis: Error ({e})")
+    print("Mode: Replicate-hosted (no local GPU)")
 
     # Check required environment variables
-    if not os.environ.get("REPLICATE_API_TOKEN"):
-        print("WARNING: REPLICATE_API_TOKEN not set - image generation will fail")
-    if not os.environ.get("SENDGRID_API_KEY"):
-        print("WARNING: SENDGRID_API_KEY not set - email notifications disabled")
-    if not os.environ.get("GCS_BUCKET"):
+    if os.environ.get("REPLICATE_API_TOKEN"):
+        print("Replicate API: Configured")
+    else:
+        print("WARNING: REPLICATE_API_TOKEN not set - generation will fail")
+
+    if os.environ.get("GCS_BUCKET"):
+        print(f"GCS Bucket: {os.environ.get('GCS_BUCKET')}")
+    else:
         print("WARNING: GCS_BUCKET not set - using default bucket name")
+
+    if os.environ.get("SENDGRID_API_KEY"):
+        print("SendGrid: Configured")
+    else:
+        print("INFO: SENDGRID_API_KEY not set - emails logged to console")
 
     print("=" * 60)
     print("API Ready!")
@@ -81,11 +63,13 @@ Generate 3D models from text descriptions using AI.
 
 ## Overview
 
-This API allows you to submit text prompts describing 3D objects. The backend uses:
-- **Replicate** for AI image generation
-- **Microsoft Trellis 2** for 3D reconstruction
-- **Google Cloud Storage** for artifact storage
-- **SendGrid** for email notifications
+This API allows you to submit text prompts describing 3D objects. All heavy compute
+runs on Replicate's cloud infrastructure - no GPU required on the server.
+
+**Services used:**
+- **Replicate** - Nano Banana (image generation) + Trellis 2 (3D reconstruction)
+- **Google Cloud Storage** - artifact storage
+- **SendGrid** - email notifications
 
 ## Workflow
 
@@ -94,11 +78,9 @@ This API allows you to submit text prompts describing 3D objects. The backend us
 3. **Receive an email** when your 3D model is ready
 4. **View the model** via the link in the email, or query `GET /api/v1/jobs/{job_id}`
 
-## File Formats
+## Output
 
-Generated models are available in:
-- **GLB** - Standard 3D format for web viewing
-- **3MF** - For 3D printing applications
+Generated models are in **GLB** format - the standard for web-based 3D viewing.
 """,
     version="1.0.0",
     lifespan=lifespan,

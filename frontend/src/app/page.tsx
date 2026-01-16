@@ -10,12 +10,12 @@ export default function Home() {
   const [jobId, setJobId] = useState<string | null>(null);
   const [email, setEmail] = useState('');
 
-  const handleSubmit = async (prompt: string, userEmail: string) => {
+  const handleSubmit = async (prompt: string, userEmail: string, referenceImage?: string) => {
     setIsLoading(true);
     setEmail(userEmail);
 
     try {
-      const response = await createJob({ prompt, email: userEmail });
+      const response = await createJob({ prompt, email: userEmail, reference_image: referenceImage });
       setJobId(response.job_id);
       setSubmitted(true);
     } finally {

@@ -3,9 +3,10 @@ Job management endpoints.
 """
 
 import uuid
+import threading
 from datetime import datetime
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException
+from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
 
 from backend.app.models import (
@@ -24,7 +25,7 @@ router = APIRouter(prefix="/api/v1/jobs", tags=["jobs"])
 
 
 @router.post("", response_model=JobCreateResponse, status_code=202)
-async def create_job(job_request: JobCreate, background_tasks: BackgroundTasks):
+async def create_job(job_request: JobCreate):
     """
     Submit a new 3D model generation job.
 
@@ -47,14 +48,21 @@ async def create_job(job_request: JobCreate, background_tasks: BackgroundTasks):
         system_prompt=job_request.system_prompt
     )
 
-    # Queue background processing
-    background_tasks.add_task(
-        process_job,
-        job_id=job_id,
-        prompt=job_request.prompt,
-        email_address=job_request.email,
-        system_prompt=job_request.system_prompt
+    # Process in a dedicated background thread (not FastAPI's threadpool)
+    # This ensures long-running Replicate calls don't block other requests
+    thread = threading.Thread(
+        target=process_job,
+        kwargs={
+            "job_id": job_id,
+            "prompt": job_request.prompt,
+            "email_address": job_request.email,
+            "system_prompt": job_request.system_prompt,
+            "reference_image": job_request.reference_image,
+        },
+        daemon=True,
+        name=f"job-{job_id[:8]}"
     )
+    thread.start()
 
     return JobCreateResponse(
         job_id=job_id,

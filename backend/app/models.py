@@ -29,6 +29,7 @@ class JobCreate(BaseModel):
     prompt: str = Field(..., min_length=3, max_length=500, description="Description of the object to generate")
     email: EmailStr = Field(..., description="Email address for notification when complete")
     system_prompt: Optional[str] = Field(None, description="Optional custom style prompt")
+    reference_image: Optional[str] = Field(None, description="Optional base64-encoded reference image for style context")
 
 
 class JobProgress(BaseModel):
