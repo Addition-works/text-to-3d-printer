@@ -52,13 +52,17 @@ def generate_single_image(
         }
 
         # Add reference image if provided (as data URI for Replicate)
+        # Nano Banana uses "image_input" parameter as an array of image URIs
         if reference_image_base64:
             # Ensure it has the data URI prefix
             if not reference_image_base64.startswith("data:"):
                 # Assume it's a PNG/JPEG and add the prefix
-                input_dict["image"] = f"data:image/png;base64,{reference_image_base64}"
+                image_uri = f"data:image/png;base64,{reference_image_base64}"
             else:
-                input_dict["image"] = reference_image_base64
+                image_uri = reference_image_base64
+            # image_input takes an array of images
+            input_dict["image_input"] = [image_uri]
+            print(f"  Added reference image to image_input array")
 
         output = replicate.run(
             REPLICATE_MODEL,
